@@ -7,6 +7,8 @@ pipeline {
 
   environment {
     PNPM_HOME = "${WORKSPACE}/.pnpm-store"
+    // Valeur factice : prisma generate lit le schéma, aucune connexion n'est ouverte
+    DATABASE_URL = 'postgresql://ci:ci@localhost:5432/ci'
   }
 
   stages {
@@ -15,6 +17,8 @@ pipeline {
       steps {
         sh 'npm install -g pnpm@9'
         sh 'pnpm install --frozen-lockfile'
+        // Client Prisma requis pour compiler et tester back-brazil (comme dans le Dockerfile)
+        sh 'pnpm --filter back-brazil exec prisma generate'
       }
     }
 
@@ -59,7 +63,7 @@ pipeline {
   post {
     always {
       archiveArtifacts artifacts: 'futurekawa-*.tar.gz', allowEmptyArchive: true
-      junit '**/coverage/junit.xml'
+      junit allowEmptyResults: true, testResults: '**/coverage/junit.xml'
     }
     success { echo 'Build OK ✓' }
     failure { echo 'Build FAILED ✗' }
