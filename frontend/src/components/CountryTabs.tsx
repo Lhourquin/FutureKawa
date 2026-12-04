@@ -1,6 +1,6 @@
 import { BarChart2, Package, Warehouse } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
-import { isSiege, useCurrentUser } from '../hooks/useCurrentUser';
+import { canManageCountry, useCurrentUser } from '../hooks/useCurrentUser';
 
 type Props = { countryCode: string };
 
@@ -24,7 +24,7 @@ export function CountryTabs({ countryCode }: Props) {
       >
         <Warehouse size={15} /> Entrepôts
       </NavLink>
-      {!isSiege(user) && (
+      {canManageCountry(user, countryCode) && (
         <NavLink
           to={`/countries/${countryCode}/manage`}
           className={({ isActive }) => `${base} ${isActive ? active : inactive}`}

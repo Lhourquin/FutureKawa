@@ -5,9 +5,9 @@ import { SensorChart } from '../components/SensorChart';
 import { StatusBadge } from '../components/StatusBadge';
 
 export function LotDetailPage() {
-  const { lotId = '' } = useParams();
-  const { data: lot, isLoading: lotLoading } = useLotDetail(lotId);
-  const { data: measurements = [] } = useMeasurements(lotId);
+  const { countryCode = '', lotId = '' } = useParams();
+  const { data: lot, isLoading: lotLoading } = useLotDetail(countryCode, lotId);
+  const { data: measurements = [] } = useMeasurements(countryCode, lotId);
 
   if (lotLoading) return <p className="text-gray-500">Chargement…</p>;
   if (!lot) return <p className="text-red-600">Lot introuvable.</p>;
@@ -15,7 +15,7 @@ export function LotDetailPage() {
   return (
     <div>
       <div className="flex items-center gap-3 mb-6">
-        <Link to={`/countries/${lot.countryCode}/lots`} className="text-gray-400 hover:text-gray-700">
+        <Link to={`/countries/${countryCode}/lots`} className="text-gray-400 hover:text-gray-700">
           <ArrowLeft size={18} />
         </Link>
         <h1 className="text-2xl font-bold">{lot.reference}</h1>

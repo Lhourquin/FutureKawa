@@ -8,6 +8,7 @@ import {
 import { CountryOwnerGuard } from '../auth/country-owner.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+
 import { WarehouseOverviewDto } from './dto/warehouse-overview.dto';
 import { CountryCode } from '../shared/enums/country-code.enum';
 import { CountriesService } from './countries.service';
@@ -36,6 +37,7 @@ export class CountriesController {
   }
 
   @Get(':countryCode/overview')
+  @UseGuards(CountryOwnerGuard)
   @ApiOperation({
     summary: "Obtenir la vue consolidee d'un pays",
     description:
@@ -61,6 +63,7 @@ export class CountriesController {
   }
 
   @Get(':countryCode/lots')
+  @UseGuards(CountryOwnerGuard)
   @ApiOperation({
     summary: "Lister les lots d'un pays",
     description:
@@ -87,6 +90,7 @@ export class CountriesController {
   }
 
   @Get(':countryCode/warehouses')
+  @UseGuards(CountryOwnerGuard)
   @ApiOperation({ summary: "Vue consolidée des entrepôts d'un pays" })
   @ApiParam({ name: 'countryCode', enum: CountryCode })
   @ApiOkResponse({ type: WarehouseOverviewDto, isArray: true })

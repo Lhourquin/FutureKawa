@@ -77,6 +77,6 @@ export interface Alert {
   detectedAt: string;
   lotId: string;
   lotReference: string;
-  countryCode?: string;
-  countryName?: string;
+  countryCode: Country['code'];
+  countryName: string;
 }

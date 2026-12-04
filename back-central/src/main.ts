@@ -1,3 +1,4 @@
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -5,26 +6,23 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
+  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
+  app.enableShutdownHooks();
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('FutureKawa Back Central')
-    .setDescription(
-      "API REST du siege FutureKawa. Endpoints protégés par JWT Bearer sauf /health et /auth/login. Utilisez POST /auth/login pour obtenir un token.",
-    )
-    .setVersion('1.0.0')
-    .addBearerAuth()
-    .build();
+  if (process.env.NODE_ENV !== 'production') {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('FutureKawa Back Central')
+      .setDescription('API REST du siège. Endpoints protégés par JWT sauf /health et /auth/login.')
+      .setVersion('1.0.0')
+      .addBearerAuth()
+      .build();
 
-  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, swaggerDocument, {
-    swaggerOptions: {
-      docExpansion: 'list',
-    },
-    customSiteTitle: 'FutureKawa API Docs',
-  });
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig), {
+      swaggerOptions: { docExpansion: 'list' },
+      customSiteTitle: 'FutureKawa API Docs',
+    });
+  }
 
-  app.enableCors();
-
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(Number(process.env.PORT ?? 3000), process.env.HOST ?? '127.0.0.1');
 }
-bootstrap();
+void bootstrap();

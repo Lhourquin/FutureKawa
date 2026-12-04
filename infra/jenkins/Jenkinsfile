@@ -15,6 +15,7 @@ pipeline {
       steps {
         sh 'npm install -g pnpm@9'
         sh 'pnpm install --frozen-lockfile'
+        sh 'pnpm --filter back-brazil run prisma:generate'
       }
     }
 
@@ -38,7 +39,10 @@ pipeline {
           steps { sh 'pnpm --filter back-brazil run test --passWithNoTests' }
         }
         stage('Unit — back-central') {
-          steps { sh 'pnpm --filter back-central run test --passWithNoTests' }
+          steps {
+            sh 'pnpm --filter back-central run test --runInBand'
+            sh 'pnpm --filter back-central run test:e2e --runInBand'
+          }
         }
       }
     }

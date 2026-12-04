@@ -2,6 +2,7 @@ import { ArrowLeft, Thermometer, Droplets, PackageCheck, AlertTriangle, Clock } 
 import { Link, useParams } from 'react-router-dom';
 import { useWarehouses } from '../api/queries';
 import { CountryTabs } from '../components/CountryTabs';
+import { canManageCountry, useCurrentUser } from '../hooks/useCurrentUser';
 
 const COUNTRY_LABELS: Record<string, string> = {
   BR: 'Brésil',
@@ -11,6 +12,7 @@ const COUNTRY_LABELS: Record<string, string> = {
 
 export function WarehousesPage() {
   const { countryCode = 'BR' } = useParams();
+  const user = useCurrentUser();
   const { data: warehouses = [], isLoading } = useWarehouses(countryCode);
 
   return (
@@ -37,12 +39,14 @@ export function WarehousesPage() {
           <p className="text-xs text-gray-400">
             Les entrepôts apparaissent automatiquement dès qu'un lot y est enregistré.
           </p>
-          <Link
-            to={`/countries/${countryCode}/manage`}
-            className="inline-block mt-4 text-sm text-brand-700 hover:underline font-medium"
-          >
-            → Créer un premier lot
-          </Link>
+          {canManageCountry(user, countryCode) && (
+            <Link
+              to={`/countries/${countryCode}/manage`}
+              className="inline-block mt-4 text-sm text-brand-700 hover:underline font-medium"
+            >
+              → Créer un premier lot
+            </Link>
+          )}
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">

@@ -1,19 +1,22 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login } from '../api';
 
 export function LoginPage() {
-  const [email, setEmail] = useState('admin@futurekawa.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     try {
       await login(email, password);
-      navigate('/countries');
+      queryClient.clear();
+      navigate('/countries', { replace: true });
     } catch {
       setError('Identifiants invalides.');
     }
@@ -27,13 +30,13 @@ export function LoginPage() {
 
         <div>
           <label className="block text-sm font-medium mb-1">Email</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)}
             className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-1">Mot de passe</label>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)}
             className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
         </div>
 
@@ -44,7 +47,6 @@ export function LoginPage() {
           Connexion
         </button>
 
-        <p className="text-xs text-gray-400 text-center">admin@futurekawa.com / admin123</p>
       </form>
     </div>
   );

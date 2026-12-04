@@ -1,7 +1,7 @@
-import { BarChart2, Package, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import { BarChart2, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { useCountries, useCountryOverview } from '../api/queries';
-import { isSiege, isOperator, useCurrentUser } from '../hooks/useCurrentUser';
+import { canManageCountry, useCurrentUser } from '../hooks/useCurrentUser';
 import type { Country, CountryOverview } from '../types';
 
 const FLAG: Record<string, string> = { BR: '🇧🇷', EC: '🇪🇨', CO: '🇨🇴' };
@@ -11,10 +11,13 @@ export function CountriesPage() {
   const { data: countries = [], isLoading } = useCountries();
 
   // Un exploitant n'a accès qu'à son pays — on le redirige directement
-  if (isOperator(user) && user?.country && user.country !== 'all') {
+  if (user && canManageCountry(user, user.country)) {
     return <Navigate to={`/countries/${user.country}/lots`} replace />;
   }
 
+  if (user?.role !== 'admin' || user.country !== 'all') {
+    return <p className="p-4 text-red-600">Votre compte n’a pas de périmètre pays valide.</p>;
+  }
   if (isLoading) return <p className="text-gray-500 p-4">Chargement…</p>;
 
   return (
@@ -28,14 +31,14 @@ export function CountriesPage() {
 
       <div className="flex flex-col gap-4">
         {countries.map((c) => (
-          <CountryCard key={c.code} country={c} canManage={isSiege(user) === false} />
+          <CountryCard key={c.code} country={c} />
         ))}
       </div>
     </div>
   );
 }
 
-function CountryCard({ country, canManage }: { country: Country; canManage: boolean }) {
+function CountryCard({ country }: { country: Country }) {
   const { data: overview, isError, isLoading } = useCountryOverview(country.code);
 
   return (
@@ -97,14 +100,6 @@ function CountryCard({ country, canManage }: { country: Country; canManage: bool
         >
           <BarChart2 size={15} /> Surveillance IoT
         </Link>
-        {canManage && (
-          <Link
-            to={`/countries/${country.code}/manage`}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-white transition-colors"
-          >
-            <Package size={15} /> Gérer les stocks
-          </Link>
-        )}
       </div>
     </div>
   );

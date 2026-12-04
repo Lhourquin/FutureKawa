@@ -37,8 +37,12 @@ Aucune autre dépendance n'est nécessaire pour lancer le stack complet.
 cp .env.example .env
 ```
 
-Les valeurs par défaut fonctionnent immédiatement pour une démo locale.
-Modifier `POSTGRES_PASSWORD` pour un déploiement réel.
+Renseigner `BRAZIL_API_TOKEN=` dans `.env` avec un secret de service dédié,
+aléatoire, de 32 caractères minimum (format Bearer ; hexadécimal recommandé).
+Il n'y a pas de valeur de démo : l'API refuse de démarrer sans cette clé.
+Le client siège doit recevoir exactement la même valeur. Ne pas réutiliser un
+JWT utilisateur, ni mettre le secret dans le frontend ou dans git.
+Modifier aussi `POSTGRES_PASSWORD` pour un déploiement réel.
 
 ### 2. Lancer le stack complet
 
@@ -61,7 +65,7 @@ Tous les services doivent afficher `Up` ou `Up (healthy)`.
 
 ```bash
 # Health check de l'API
-curl http://localhost:3001/api/health
+curl http://127.0.0.1:3001/api/health
 # → {"status":"ok"}
 ```
 
@@ -71,24 +75,25 @@ curl http://localhost:3001/api/health
 
 | Service | URL / Adresse | Description |
 |---|---|---|
-| API REST | http://localhost:3001/api | Racine de l'API |
-| **Swagger UI** | **http://localhost:3001/api/docs** | Documentation interactive |
+| API REST | http://127.0.0.1:3001/api | API authentifiée, sauf la sonde `/api/health` |
+| OpenAPI | http://127.0.0.1:3001/api/docs-json | Contrat protégé par le même jeton |
 | PostgreSQL | `127.0.0.1:5433` | Inspection directe (ex : DBeaver) |
 | MQTT Broker | `127.0.0.1:1883` | Réception des relevés ESP32 |
 
-> Les ports PostgreSQL et MQTT sont publiés uniquement sur `127.0.0.1` pour
-> limiter l'exposition sur le réseau local. Pour un test avec un vrai ESP32,
-> voir [Test réel avec un ESP32](#test-réel-avec-un-esp32).
+> Le port REST est publié sur `127.0.0.1` côté hôte. L'API écoute sur
+> `0.0.0.0` dans le conteneur, où les services du même réseau Docker peuvent
+> la joindre via `http://api:3001/api`. PostgreSQL et MQTT sont aussi publiés
+> sur `127.0.0.1` par défaut. Pour un ESP32 sur le réseau local, voir
+> [Test réel avec un ESP32](#test-réel-avec-un-esp32).
 
 ---
 
 ## Documentation Swagger
 
-L'interface Swagger génère automatiquement la documentation à partir des
-décorateurs NestJS et permet de **tester tous les endpoints directement dans
-le navigateur** sans outil supplémentaire.
-
-Accès : **http://localhost:3001/api/docs**
+L'interface Swagger (`/api/docs`) et les contrats JSON/YAML exigent le même
+header `Authorization: Bearer …` que l'API. Une navigation directe sans header
+renvoie `401` ; utiliser un client HTTP local pour consulter le contrat, sans
+exposer le jeton au frontend. Seule la sonde `/api/health` reste publique.
 
 Endpoints disponibles :
 
@@ -170,24 +175,27 @@ Le terminal de l'API affiche `[MQTT] futurekawa/brasil/...` à chaque message re
 
 ## Tester l'API avec curl
 
+Ces exemples supposent que `BRAZIL_API_TOKEN` est déjà disponible dans le shell.
+
 ```bash
 # Lister les lots
-curl http://localhost:3001/api/lots | jq
+curl -H "Authorization: Bearer $BRAZIL_API_TOKEN" http://127.0.0.1:3001/api/lots | jq
 
 # Détail du lot BR-2025-001
-curl http://localhost:3001/api/lots/lot-br-001 | jq
+curl -H "Authorization: Bearer $BRAZIL_API_TOKEN" http://127.0.0.1:3001/api/lots/lot-br-001 | jq
 
 # Historique des mesures IoT
-curl http://localhost:3001/api/lots/lot-br-001/measurements | jq
+curl -H "Authorization: Bearer $BRAZIL_API_TOKEN" http://127.0.0.1:3001/api/lots/lot-br-001/measurements | jq
 
 # Vue entrepôts
-curl http://localhost:3001/api/lots/warehouses | jq
+curl -H "Authorization: Bearer $BRAZIL_API_TOKEN" http://127.0.0.1:3001/api/lots/warehouses | jq
 
 # Alertes actives
-curl http://localhost:3001/api/alerts | jq
+curl -H "Authorization: Bearer $BRAZIL_API_TOKEN" http://127.0.0.1:3001/api/alerts | jq
 
 # Créer un lot
-curl -X POST http://localhost:3001/api/lots \
+curl -X POST http://127.0.0.1:3001/api/lots \
+  -H "Authorization: Bearer $BRAZIL_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "reference": "BR-2025-TEST",
@@ -209,6 +217,8 @@ curl -X POST http://localhost:3001/api/lots \
 | `POSTGRES_USER` | `futurekawa_br_user` | Utilisateur PostgreSQL |
 | `POSTGRES_PASSWORD` | `futurekawa-demo-2025` | Mot de passe PostgreSQL |
 | `POSTGRES_PORT` | `5433` | Port hôte pour PostgreSQL |
+| `BRAZIL_API_TOKEN` | aucune (obligatoire) | Clé Bearer de service partagée entre les deux backends, 32 caractères minimum |
+| `HOST` | `127.0.0.1` hors Docker | Adresse d'écoute REST ; Compose impose `0.0.0.0` dans le conteneur sans ouvrir le port hôte au réseau |
 | `MQTT_PORT` | `1883` | Port hôte pour MQTT |
 | `MQTT_BIND` | `127.0.0.1` | Adresse d'écoute du broker sur l'hôte (`0.0.0.0` pour un ESP32 du réseau) |
 | `ALERT_RECIPIENT_EMAIL` | `ops-brazil@futurekawa.com` | Destinataire des alertes |
@@ -254,13 +264,15 @@ docker compose up -d postgres mosquitto mailhog
 
 cd server
 cp .env.example .env
+# Renseigner BRAZIL_API_TOKEN dans server/.env avant de démarrer l'API.
 pnpm install
 pnpm prisma:db:push   # Synchronise le schéma
 pnpm prisma:seed      # Charge les données initiales
 pnpm start:dev        # Démarre en mode watch sur :3001
 ```
 
-Le fichier `server/.env` (copié depuis `server/.env.example`) pointe vers
+Avant de démarrer l'API hors Docker, renseigner également `BRAZIL_API_TOKEN`
+dans `server/.env`. Ce fichier (copié depuis `server/.env.example`) pointe vers
 `127.0.0.1:5433` (postgres) et `127.0.0.1:1883` (mosquitto) exposés par Docker.
 Si `MQTT_PORT` ou le mot de passe PostgreSQL sont modifiés dans `.env`, reporter
 les mêmes valeurs dans `server/.env`.
@@ -328,7 +340,7 @@ et DHT sensor library).
 - Moniteur série (115200 bauds) : `WiFi connected` puis `connecté au serveur MQTT`.
   Code `-2` = l'ESP32 n'atteint pas la machine (IP, pare-feu ou réseau).
 - Terminal de l'API : une ligne `[MQTT] futurekawa/brasil/entrepotA/...` toutes les 4 à 6 s.
-- `GET http://localhost:3001/api/mqtt/status` : `receivedMessagesCount` augmente.
+- `GET http://127.0.0.1:3001/api/mqtt/status` (avec le jeton REST) : `receivedMessagesCount` augmente.
 - Frontend : courbes température / humidité d'un lot de l'entrepôt A.
 
 ### Contraintes réseau
@@ -359,6 +371,8 @@ ne supprime pas les mesures IoT déjà enregistrées.
 
 ## Notes de sécurité
 
+- Le jeton REST est réservé aux échanges serveur à serveur. Hors boucle locale
+  ou réseau Docker de confiance, protéger son transport par HTTPS.
 - PostgreSQL utilise `scram-sha-256` et les data checksums.
 - Mosquitto est en accès anonyme car le port est lié par défaut à `127.0.0.1`
   uniquement. `MQTT_BIND=0.0.0.0` ouvre le broker au réseau local : à réserver

@@ -8,7 +8,10 @@ export interface CurrentUser {
 function decodeJwt(token: string): CurrentUser | null {
   try {
     const payload = token.split('.')[1];
-    return JSON.parse(atob(payload)) as CurrentUser;
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as CurrentUser;
   } catch {
     return null;
   }
@@ -20,5 +23,12 @@ export function useCurrentUser(): CurrentUser | null {
   return decodeJwt(token);
 }
 
-export const isSiege = (user: CurrentUser | null) => user?.role === 'admin';
-export const isOperator = (user: CurrentUser | null) => user?.role === 'operator';
+const isCountryCode = (code: string) => code === 'BR' || code === 'EC' || code === 'CO';
+
+export const canManageCountry = (user: CurrentUser | null, code: string): boolean =>
+  isCountryCode(code) && user?.role === 'operator' && user.country === code;
+
+export const canReadCountry = (user: CurrentUser | null, code: string): boolean =>
+  isCountryCode(code) && (
+    (user?.role === 'admin' && user.country === 'all') || canManageCountry(user, code)
+  );

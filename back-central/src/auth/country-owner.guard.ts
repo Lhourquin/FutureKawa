@@ -1,20 +1,29 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { canAccessCountry, isCountryCode } from './country-access.policy';
+import type { CountryPrincipal } from './country-access.policy';
 
 @Injectable()
 export class CountryOwnerGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const req = context.switchToHttp().getRequest<{
-      user: { role: string; country: string };
+    const { user, params, method } = context.switchToHttp().getRequest<{
+      user?: CountryPrincipal;
       params: { countryCode?: string };
+      method: string;
     }>();
+    const country = params.countryCode;
+    if (!isCountryCode(country)) {
+      throw new BadRequestException('Code pays invalide');
+    }
 
-    // Le siège (admin) est bloqué par RolesGuard avant d'arriver ici
-    // Un exploitant ne peut agir que sur son pays
-    const userCountry = req.user?.country;
-    const routeCountry = req.params?.countryCode;
-
-    if (userCountry && userCountry !== 'all' && userCountry !== routeCountry) {
-      throw new ForbiddenException(`Vous n'avez accès qu'aux lots du pays ${userCountry}`);
+    const access = method === 'GET' || method === 'HEAD' ? 'read' : 'write';
+    if (!canAccessCountry(user, country, access)) {
+      throw new ForbiddenException('Accès interdit pour ce pays');
     }
     return true;
   }

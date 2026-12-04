@@ -1,29 +1,28 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-
-// Utilisateurs hardcodés pour le PoC. En prod : remplacer par une table DB + bcrypt.
-const USERS = [
-  { id: '1', email: 'admin@futurekawa.com',    password: 'admin123',    role: 'admin',    country: 'all' },
-  { id: '2', email: 'brazil@futurekawa.com',   password: 'brazil123',   role: 'operator', country: 'BR'  },
-  { id: '3', email: 'ecuador@futurekawa.com',  password: 'ecuador123',  role: 'operator', country: 'EC'  },
-  { id: '4', email: 'colombia@futurekawa.com', password: 'colombia123', role: 'operator', country: 'CO'  },
-];
+import { AuthUsersRepository } from './auth-users.repository';
+import { DUMMY_PASSWORD_HASH, verifyPassword } from './password';
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly users: AuthUsersRepository,
+  ) {}
 
-  login(email: string, password: string): { accessToken: string } {
-    const user = USERS.find((u) => u.email === email && u.password === password);
-    if (!user) throw new UnauthorizedException('Identifiants invalides');
+  async login(email: string, password: string): Promise<{ accessToken: string }> {
+    const user = await this.users.findByEmail(email.trim().toLowerCase());
+    const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    if (!user?.active || !valid) throw new UnauthorizedException('Identifiants invalides');
 
-    const token = this.jwtService.sign({
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      country: user.country,
-    });
-
-    return { accessToken: token };
+    return {
+      accessToken: await this.jwtService.signAsync({
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        country: user.country,
+        version: user.tokenVersion,
+      }),
+    };
   }
 }

@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { getCountryScope } from '../auth/country-access.policy';
+import type { CountryPrincipal } from '../auth/country-access.policy';
 import { AlertDto } from './dto/alert.dto';
 import { BrazilBackendClient } from '../shared/clients/brazil-backend.client';
 import { CountryCatalogService } from '../shared/services/country-catalog.service';
@@ -11,14 +13,13 @@ export class AlertsService {
     private readonly brazilBackendClient: BrazilBackendClient,
   ) {}
 
-  async getAlerts(): Promise<AlertDto[]> {
-    const countries = this.countryCatalogService.getAll();
-    const remoteBrazilAlerts = await this.brazilBackendClient.getAlerts();
-    const countriesByCode = new Map(
-      countries.map((country) => [country.code, country]),
-    );
+  async getAlerts(user?: CountryPrincipal): Promise<AlertDto[]> {
+    const scope = getCountryScope(user);
+    if (scope === null) throw new ForbiddenException('Périmètre pays invalide');
+    if (scope !== 'all' && scope !== CountryCode.BR) return [];
 
-    const brazilCountry = countriesByCode.get(CountryCode.BR);
+    const remoteBrazilAlerts = await this.brazilBackendClient.getAlerts();
+    const brazilCountry = this.countryCatalogService.getByCode(CountryCode.BR);
     const normalizedBrazilAlerts = remoteBrazilAlerts.map((alert) => ({
       ...alert,
       countryCode: brazilCountry?.code ?? CountryCode.BR,

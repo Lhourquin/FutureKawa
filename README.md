@@ -1,69 +1,59 @@
 # FutureKawa — PoC supervision lots café vert
 
-Monorepo NestJS / React. Architecture distribuée : nœud Brésil ↔ back-central siège ↔ frontend.
+Monorepo NestJS / React. Le frontend ne parle qu’au back central. Le central authentifie les utilisateurs et relaie leurs demandes au nœud pays. Les données métier restent stockées au Brésil dans ce PoC ; le siège a une base PostgreSQL distincte pour l’authentification uniquement.
 
 ## Prérequis
 
-- Node.js ≥ 20 (`node -v`)
+- Node.js ≥ 20.19 (`node -v`)
 - pnpm 9 (`npm i -g pnpm@9`, même version que la CI Jenkins)
 - Docker + Docker Compose (Docker Desktop sous Windows / macOS)
 
 Les commandes ci-dessous fonctionnent dans un terminal bash/zsh (macOS, Linux) comme dans PowerShell (Windows).
 Toutes se lancent depuis la racine du dépôt.
 
-Ports utilisés : 3000, 3001, 5173, 5433, 1883, 1025, 8025. S'ils sont déjà pris (ex : Grafana utilise 3000 par défaut, un Mosquitto installé localement utilise 1883), libérer le port avant de lancer. Pour 1883, voir [Test réel avec l'ESP32](#test-réel-avec-lesp32).
+Ports utilisés : 3000, 3001, 5173, 5433 (données Brésil), 5434 (auth siège), 1883, 1025, 8025. S'ils sont déjà pris (ex : Grafana utilise 3000 par défaut, un Mosquitto installé localement utilise 1883), libérer le port avant de lancer. Pour 1883, voir [Test réel avec l'ESP32](#test-réel-avec-lesp32).
 
 ---
 
 ## Démarrage rapide
 
-### 1. Lancer PostgreSQL + Mosquitto + Mailhog (Docker)
+### 1. Configurer les secrets locaux et démarrer les dépendances
 
 ```bash
-cd back-brazil
-cp .env.example .env
-docker compose up -d postgres mosquitto mailhog
-docker compose ps
-cd ..
+pnpm dev:env
+docker compose --env-file back-brazil/.env -f back-brazil/docker-compose.yml up -d --wait postgres mosquitto mailhog
+docker compose --env-file back-central/.env -f back-central/docker-compose.yml up -d --wait auth-postgres
 ```
 
-postgres et mosquitto doivent être `healthy`. Le service `api` n'est pas lancé ici : l'API est démarrée avec pnpm à l'étape 4 (sinon conflit sur le port 3001). Pour lancer tout le nœud Brésil dans Docker, voir `back-brazil/README.md`.
+`pnpm dev:env` crée les fichiers `.env` manquants sans écraser ceux qui existent, avec un secret JWT, un mot de passe PostgreSQL pour l’auth et un jeton de service commun aux deux backends. Pour une ancienne installation, renseigner la même valeur `BRAZIL_API_TOKEN` dans `back-central/.env`, `back-brazil/.env` et `back-brazil/server/.env` avant de relancer. Configurer aussi `AUTH_DATABASE_URL` et `JWT_SECRET` si `back-central/.env` existait déjà. Les services applicatifs démarrent à l’étape 3.
 
-### 2. Installer les dépendances
+### 2. Installer les dépendances et initialiser les deux bases
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+pnpm --filter back-brazil prisma:generate
+pnpm db:push                            # schéma métier Brésil
+pnpm db:seed                            # deux lots de démo, sans mesures simulées
+pnpm --filter back-central auth:migrate # schéma auth uniquement
+pnpm --filter back-central auth:seed    # noter les deux mots de passe affichés une seule fois
 ```
 
-### 3. Créer le schéma et seeder la base
-
-```bash
-cd back-brazil/server
-cp .env.example .env
-pnpm prisma:db:push   # applique schema.prisma
-pnpm prisma:seed      # insère 2 lots + mesures de démonstration
-cd ../..
-```
-
-### 4. Lancer les services (3 terminaux, depuis la racine du dépôt)
+### 3. Lancer les services (3 terminaux, depuis la racine du dépôt)
 
 ```bash
 # Terminal 1 — nœud Brésil (port 3001)
-cd back-brazil/server
-pnpm start:dev
+pnpm start:brazil
 
 # Terminal 2 — back-central siège (port 3000)
-cd back-central
-pnpm start:dev
+pnpm start:central
 
 # Terminal 3 — frontend (port 5173)
-cd frontend
-pnpm dev
+pnpm start:frontend
 ```
 
-Ouvrir : **http://localhost:5173**
+Ouvrir : **http://127.0.0.1:5173**
 
-Si la page de connexion se recharge sans message après avoir cliqué sur « Connexion », back-central ne tourne pas sur le port 3000 (vérifier le terminal 2, souvent une erreur `EADDRINUSE`).
+Si la connexion échoue, vérifier le statut du central sur `http://127.0.0.1:3000/api/health` et utiliser les identifiants générés à l’étape 2.
 
 ---
 
@@ -73,12 +63,9 @@ Par défaut, le broker n'accepte que les connexions de la machine elle-même (`1
 
 ---
 
-## Credentials de démonstration
+## Comptes de démonstration
 
-| Rôle | Email | Mot de passe |
-|------|-------|-------------|
-| Admin | admin@futurekawa.com | admin123 |
-| Opérateur Brésil | brazil@futurekawa.com | brazil123 |
+`auth:seed` crée `admin@futurekawa.com` (lecture siège) et `brazil@futurekawa.com` (lecture et écriture au Brésil) avec des mots de passe aléatoires. Il est réservé à `NODE_ENV=development` et ne change pas les mots de passe si les comptes existent déjà. Pour créer un autre compte, voir le [README du back central](back-central/README.md).
 
 ---
 
@@ -86,14 +73,14 @@ Par défaut, le broker n'accepte que les connexions de la machine elle-même (`1
 
 | Service | URL |
 |---------|-----|
-| Back-Brazil | http://localhost:3001/api/docs |
-| Back-Central | http://localhost:3000/api/docs |
+| Back-Brazil | http://127.0.0.1:3001/api/docs-json (secret de service requis) |
+| Back-Central | http://127.0.0.1:3000/api/docs (développement) |
 
 ---
 
 ## Endpoints principaux
 
-### Back-Brazil (nœud pays — port 3001)
+### Back-Brazil (nœud pays — port 3001, secret de service hors `/api/health`)
 
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
@@ -104,7 +91,7 @@ Par défaut, le broker n'accepte que les connexions de la machine elle-même (`1
 | GET | /api/alerts | Alertes actives |
 | GET | /api/mqtt/status | Statut connexion MQTT |
 
-### Back-Central (siège — port 3000) — endpoints JWT protégés
+### Back-Central (siège — port 3000, JWT hors `/api/auth/login` et `/api/health`)
 
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
@@ -112,8 +99,8 @@ Par défaut, le broker n'accepte que les connexions de la machine elle-même (`1
 | GET | /api/countries | Liste pays |
 | GET | /api/countries/:code/overview | Vue consolidée |
 | GET | /api/countries/:code/lots | Lots d'un pays |
-| GET | /api/lots/:id | Détail lot (proxy) |
-| GET | /api/lots/:id/measurements | Mesures (proxy) |
+| GET | /api/countries/:code/lots/:id | Détail lot (proxy) |
+| GET | /api/countries/:code/lots/:id/measurements | Mesures (proxy) |
 | GET | /api/alerts | Alertes agrégées |
 
 ---
@@ -139,8 +126,8 @@ ESP32 → topic futurekawa/{country}/{warehouse}/sensors/{sensor}
 ## Tests
 
 ```bash
-cd back-brazil/server && pnpm test    # MonitoringService + LotsService FIFO
-cd back-central && pnpm test
+pnpm test
+pnpm --filter back-central test:e2e
 ```
 
 ---
@@ -153,7 +140,7 @@ cd back-central && pnpm test
 
 **Alertes** : double mécanisme — temps réel via EventEmitter (email) + calcul à la demande sur `GET /alerts` (REST).
 
-**BrazilBackendClient** : cache 30 s + timeout 5 s + 1 retry + "dernière valeur connue" si le nœud est temporairement injoignable.
+**BrazilBackendClient** : cache frais 30 s, timeout 5 s et un nouvel essai en cas de panne transitoire, en lecture uniquement. Repli sur une valeur connue de 5 min au maximum, jamais sur une réponse `404`. Les écritures sont exécutées uniquement dans le nœud pays.
 
 ---
 

@@ -5,8 +5,6 @@ services:
     image: postgres:17.9-bookworm
     container_name: futurekawa-br-postgres
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -82,11 +80,12 @@ services:
       MQTT_CLIENT_ID: "futurekawa-br-backend"
       MQTT_MEASUREMENTS_TOPIC: "futurekawa/+/+/sensors/+"
       PORT: "3001"
+      HOST: "0.0.0.0"
       NODE_ENV: "production"
       SMTP_HOST: "mailhog"
       SMTP_PORT: "1025"
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     depends_on:
       postgres:
         condition: service_healthy

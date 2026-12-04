@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { lotPath } from '../api';
 import { useAlerts, useCountryOverview, useLotsByCountry, useMeasurements } from '../api/queries';
 import { CountryTabs } from '../components/CountryTabs';
 import { SensorChart } from '../components/SensorChart';
 import { StatusBadge } from '../components/StatusBadge';
-import { isSiege, useCurrentUser } from '../hooks/useCurrentUser';
+import { canManageCountry, useCurrentUser } from '../hooks/useCurrentUser';
 import type { CountryOverview } from '../types';
 
 const COUNTRY_LABELS: Record<string, string> = {
@@ -39,14 +40,9 @@ export function LotsPage() {
   const { data: lots = [], isLoading } = useLotsByCountry(countryCode);
   const { data: overview } = useCountryOverview(countryCode);
   const { data: alerts = [] } = useAlerts();
-  const { data: measurements = [] } = useMeasurements(selectedLotId);
-
-  useEffect(() => {
-    if (lots.length > 0 && !selectedLotId) setSelectedLotId(lots[0].id);
-  }, [lots, selectedLotId]);
-
-  const selectedLot = lots.find((l) => l.id === selectedLotId);
-  const countryAlerts = alerts.filter((a) => !a.countryCode || a.countryCode === countryCode);
+  const selectedLot = lots.find((l) => l.id === selectedLotId) ?? lots[0];
+  const { data: measurements = [] } = useMeasurements(countryCode, selectedLot?.id ?? '');
+  const countryAlerts = alerts.filter((a) => a.countryCode === countryCode);
 
   if (isLoading) return <p className="text-gray-500 p-4">Chargement…</p>;
 
@@ -87,7 +83,7 @@ export function LotsPage() {
           {lots.length === 0 ? (
             <p className="text-xs text-gray-400 p-3">
               Aucun lot.{' '}
-              {!isSiege(user) && (
+              {canManageCountry(user, countryCode) && (
                 <Link to={`/countries/${countryCode}/manage`} className="text-brand-700 underline">
                   Créer un lot
                 </Link>
@@ -99,7 +95,7 @@ export function LotsPage() {
                 key={lot.id}
                 onClick={() => setSelectedLotId(lot.id)}
                 className={`w-full text-left px-3 py-3 border-b border-gray-100 last:border-0 transition-colors ${
-                  lot.id === selectedLotId ? 'bg-brand-50 border-l-2 border-l-brand-700' : 'hover:bg-gray-50'
+                  lot.id === selectedLot?.id ? 'bg-brand-50 border-l-2 border-l-brand-700' : 'hover:bg-gray-50'
                 }`}
               >
                 <span className="block text-xs text-gray-400 font-mono">LOT N°{i + 1}</span>
@@ -123,7 +119,7 @@ export function LotsPage() {
                   <span>Âge : <strong className="text-gray-700">{selectedLot.storageDays} j</strong></span>
                 </div>
                 <StatusBadge inRange={selectedLot.conditionsInRange} storageDays={selectedLot.storageDays} />
-                <Link to={`/lots/${selectedLot.id}`} className="text-xs text-brand-700 hover:underline ml-auto">
+                <Link to={lotPath(countryCode, selectedLot.id)} className="text-xs text-brand-700 hover:underline ml-auto">
                   Fiche complète →
                 </Link>
               </div>

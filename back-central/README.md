@@ -1,68 +1,33 @@
-# FutureKawa Back Central
+# FutureKawa — Back central (siège)
 
-Premiere iteration du backend central NestJS pour le siege FutureKawa.
+Le central est l’unique API consommée par le frontend. Il authentifie les utilisateurs, contrôle leurs droits et relaie les lectures et écritures vers le nœud pays. **Sa base PostgreSQL ne contient que les comptes et les données de contrôle des sessions.** Les lots, entrepôts, mesures MQTT et alertes restent gérés par les nœuds pays. Seul `BR` est raccordé dans ce PoC ; `EC` et `CO` restent au catalogue.
 
-Cette version utilise uniquement des donnees mockees en memoire avec une structure NestJS simple par modules:
+## Démarrage en développement
 
-- `health`
-- `countries`
-- `lots`
-- `alerts`
-- `shared`
-
-## Endpoints disponibles
-
-- `GET /api/health`
-- `GET /api/countries`
-- `GET /api/countries/:countryCode/overview`
-- `GET /api/countries/:countryCode/lots`
-- `GET /api/lots/:lotId`
-- `GET /api/lots/:lotId/measurements`
-- `GET /api/alerts`
-
-## Pays cibles
-
-- `BR` = Bresil, cible `29°C / 55%`
-- `EC` = Equateur, cible `31°C / 60%`
-- `CO` = Colombie, cible `26°C / 80%`
-
-Tolerances:
-
-- temperature `+-3°C`
-- humidite `+-2%`
-
-## Demarrage
+Suivre [le démarrage du monorepo](../README.md#démarrage-rapide). Depuis `back-central/`, les commandes de gestion de la base sont :
 
 ```bash
-pnpm install
-pnpm run start:dev
+docker compose up -d --wait auth-postgres
+pnpm auth:migrate
+pnpm auth:seed                             # deux comptes locaux, uniquement en development
+pnpm auth:add personne@example.com operator BR
 ```
 
-Serveur:
+La migration initiale `db/001-auth.sql` est idempotente et ne touche aucune base pays. `auth:add` accepte aussi `admin all` et `operator EC|CO`. Les mots de passe aléatoires sont affichés une seule fois à la création ; le seed ne réinitialise pas un compte existant. Ne pas conserver ces sorties dans des logs partagés.
 
-- `http://localhost:3000/api`
+## Contrat et séparation des accès
 
-## Structure simplifiee
+| Identité | Accès |
+|---|---|
+| `admin`, pays `all` | Lecture de tous les nœuds raccordés, sans écriture |
+| `operator`, pays `BR`, `EC` ou `CO` | Lecture et écriture sur son seul nœud |
+| Client HTTP central vers le Brésil | Secret de service `BRAZIL_API_TOKEN`, distinct du JWT utilisateur |
 
-```text
-src/
-  health/
-  countries/
-  lots/
-  alerts/
-  shared/
-```
+- `POST /api/auth/login` prend `{ email, password }` et retourne `{ accessToken }`. JWT d’une heure ; le central vérifie à chaque requête que le compte existe, est actif et correspond toujours au rôle, au pays et à la version du jeton.
+- `GET /api/health` est public. Le catalogue `GET /api/countries` nécessite une session, sans restriction de pays ; les données métier sont filtrées côté serveur.
+- Les détails et mesures utilisent les [routes avec un pays explicite](src/lots/ROUTES.md). Swagger local : `http://127.0.0.1:3000/api/docs`.
+- Pour désactiver un compte ou révoquer ses jetons, un administrateur de la base peut désactiver le compte et incrémenter `token_version` ; incrémenter cette version aussi lors d’un changement de mot de passe.
 
-## Notes
+## Hors développement
 
-Les alertes exposees par `GET /api/alerts` couvrent:
-
-- les conditions hors plage
-- les lots stockes depuis plus de 365 jours
-
-Le dossier `shared` contient uniquement ce qui est utile a plusieurs modules:
-
-- enums et modeles
-- repositories abstraits
-- implementations in-memory
-- service commun de monitoring
+Configurer `AUTH_DATABASE_URL` vers une base dédiée avec TLS. Donner au processus central un rôle PostgreSQL de lecture sur `auth_users`, distinct du rôle de maintenance qui applique les migrations et gère les comptes. Fournir un `JWT_SECRET` aléatoire et un `BRAZIL_API_TOKEN` aléatoire séparé, via le gestionnaire de secrets du déploiement. Garder les API pays privées et chiffrer le lien interservices lorsqu’il sort de la machine. Servir le frontend et `/api` derrière la même origine HTTPS. La limite de connexion par IP est locale à chaque processus ; devant un proxy partagé, appliquer aussi une limitation au niveau du proxy.

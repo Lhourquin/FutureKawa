@@ -6,7 +6,7 @@ import { useLotsByCountry } from '../api/queries';
 import { CountryTabs } from '../components/CountryTabs';
 import { LotFormModal } from '../components/LotFormModal';
 import { StatusBadge } from '../components/StatusBadge';
-import { isSiege, useCurrentUser } from '../hooks/useCurrentUser';
+import { canManageCountry, useCurrentUser } from '../hooks/useCurrentUser';
 import type { CreateLotInput, LotSummary } from '../types';
 
 const COUNTRY_LABELS: Record<string, string> = {
@@ -18,7 +18,7 @@ const COUNTRY_LABELS: Record<string, string> = {
 export function StockManagePage() {
   const { countryCode = 'BR' } = useParams();
   const user = useCurrentUser();
-  const readOnly = isSiege(user);
+  const readOnly = !canManageCountry(user, countryCode);
   const { data: lots = [], isLoading } = useLotsByCountry(countryCode);
 
   const createMut = useCreateLot(countryCode);
@@ -30,6 +30,7 @@ export function StockManagePage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   function handleSubmit(data: CreateLotInput) {
+    if (readOnly) return;
     if (editing) {
       updateMut.mutate(
         { lotId: editing.id, data },
@@ -41,6 +42,7 @@ export function StockManagePage() {
   }
 
   function handleDelete(lotId: string) {
+    if (readOnly) return;
     deleteMut.mutate(lotId, { onSuccess: () => setConfirmDeleteId(null) });
   }
 

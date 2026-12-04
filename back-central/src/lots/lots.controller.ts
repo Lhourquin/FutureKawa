@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, ParseEnumPipe, UseGuards } from '@nestjs/common';
 import {
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -6,12 +6,17 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { CountryOwnerGuard } from '../auth/country-owner.guard';
+import { CountryCode } from '../shared/enums/country-code.enum';
 import { LotDetailDto } from './dto/lot-detail.dto';
 import { MeasurementHistoryItemDto } from './dto/measurement-history-item.dto';
+
 import { LotsService } from './lots.service';
 
 @ApiTags('Lots')
-@Controller('lots')
+@ApiParam({ name: 'countryCode', enum: CountryCode })
+@Controller('countries/:countryCode/lots')
+@UseGuards(CountryOwnerGuard)
 export class LotsController {
   constructor(private readonly lotsService: LotsService) {}
 
@@ -33,8 +38,11 @@ export class LotsController {
   @ApiNotFoundResponse({
     description: "Le lot demande n'existe pas.",
   })
-  getLotDetail(@Param('lotId') lotId: string): Promise<LotDetailDto> {
-    return this.lotsService.getLotDetail(lotId);
+  getLotDetail(
+    @Param('countryCode', new ParseEnumPipe(CountryCode)) countryCode: CountryCode,
+    @Param('lotId') lotId: string,
+  ): Promise<LotDetailDto> {
+    return this.lotsService.getLotDetail(countryCode, lotId);
   }
 
   @Get(':lotId/measurements')
@@ -57,8 +65,9 @@ export class LotsController {
     description: "Le lot demande n'existe pas.",
   })
   getMeasurements(
+    @Param('countryCode', new ParseEnumPipe(CountryCode)) countryCode: CountryCode,
     @Param('lotId') lotId: string,
   ): Promise<MeasurementHistoryItemDto[]> {
-    return this.lotsService.getMeasurements(lotId);
+    return this.lotsService.getMeasurements(countryCode, lotId);
   }
 }

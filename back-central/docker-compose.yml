@@ -1,0 +1,20 @@
+services:
+  auth-postgres:
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_DB: futurekawa_auth
+      POSTGRES_USER: futurekawa_auth
+      POSTGRES_PASSWORD: ${AUTH_POSTGRES_PASSWORD:?configurer AUTH_POSTGRES_PASSWORD dans back-central/.env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+    ports:
+      - "127.0.0.1:${AUTH_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - auth_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "futurekawa_auth", "-d", "futurekawa_auth"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  auth_postgres_data:

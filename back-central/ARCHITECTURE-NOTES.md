@@ -4,7 +4,7 @@
 
 Le backend central est un **agrégateur et proxy** : il ne stocke aucune donnée métier et délègue
 toutes les opérations (lecture et écriture) aux nœuds pays via leurs clients HTTP dédiés
-(ex. `BrazilBackendClient`).
+(ex. `BrazilBackendClient`). Son PostgreSQL dédié ne conserve que les comptes, leurs périmètres et les informations nécessaires à la révocation des JWT.
 
 ## Endpoints exposés
 
@@ -22,9 +22,10 @@ opérateurs de créer et modifier des lots sans accès direct aux nœuds pays.
 
 ```
 Frontend (React)
-  → POST/PATCH/DELETE /api/lots   [back-central, authentifié JWT]
+  → POST /api/countries/:countryCode/lots (PATCH/DELETE avec /:lotId)
+    [back-central, JWT utilisateur + périmètre pays]
     → BrazilBackendClient.create/update/delete()
-      → POST/PATCH/DELETE /api/lots   [back-brazil, port 3001]
+      → POST/PATCH/DELETE /api/lots   [back-brazil, port 3001, secret de service]
         → Prisma → PostgreSQL
 ```
 

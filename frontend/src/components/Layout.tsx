@@ -1,15 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAlerts } from '../api/queries';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: alerts = [] } = useAlerts();
   const alertCount = alerts.length;
 
   function handleLogout() {
     localStorage.removeItem('fk_token');
-    navigate('/login');
+    queryClient.clear();
+    navigate('/login', { replace: true });
   }
 
   return (

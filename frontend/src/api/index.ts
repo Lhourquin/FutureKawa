@@ -6,19 +6,28 @@ function getToken(): string | null {
   return localStorage.getItem('fk_token');
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function apiRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const token = getToken();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE}${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> ?? {}) } });
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    cache: 'no-store',
+    headers: { ...headers, ...(init.headers as Record<string, string> ?? {}) },
+  });
 
-  if (res.status === 401) {
+  if (res.status === 401 && token && getToken() === token && path !== '/auth/login') {
     localStorage.removeItem('fk_token');
     window.location.href = '/login';
     throw new Error('Non authentifié');
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res;
+}
+
+async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await apiRequest(path, init);
   return res.json() as Promise<T>;
 }
 
@@ -33,8 +42,12 @@ export async function login(email: string, password: string): Promise<void> {
 export const fetchCountries = (): Promise<Country[]> => apiFetch('/countries');
 export const fetchCountryOverview = (code: string): Promise<CountryOverview> => apiFetch(`/countries/${code}/overview`);
 export const fetchLotsByCountry = (code: string): Promise<LotSummary[]> => apiFetch(`/countries/${code}/lots`);
-export const fetchLotDetail = (id: string): Promise<LotDetail> => apiFetch(`/lots/${id}`);
-export const fetchMeasurements = (id: string): Promise<MeasurementItem[]> => apiFetch(`/lots/${id}/measurements`);
+export const lotPath = (countryCode: string, lotId: string): string =>
+  `/countries/${encodeURIComponent(countryCode)}/lots/${encodeURIComponent(lotId)}`;
+export const fetchLotDetail = (countryCode: string, lotId: string): Promise<LotDetail> =>
+  apiFetch(lotPath(countryCode, lotId));
+export const fetchMeasurements = (countryCode: string, lotId: string): Promise<MeasurementItem[]> =>
+  apiFetch(`${lotPath(countryCode, lotId)}/measurements`);
 export const fetchAlerts = (): Promise<Alert[]> => apiFetch('/alerts');
 
 export const fetchWarehouses = (code: string): Promise<WarehouseOverview[]> =>
@@ -44,7 +57,8 @@ export const createLot = (countryCode: string, data: CreateLotInput): Promise<Lo
   apiFetch(`/countries/${countryCode}/lots`, { method: 'POST', body: JSON.stringify(data) });
 
 export const updateLot = (countryCode: string, lotId: string, data: UpdateLotInput): Promise<LotDetail> =>
-  apiFetch(`/countries/${countryCode}/lots/${lotId}`, { method: 'PATCH', body: JSON.stringify(data) });
+  apiFetch(lotPath(countryCode, lotId), { method: 'PATCH', body: JSON.stringify(data) });
 
-export const deleteLot = (countryCode: string, lotId: string): Promise<void> =>
-  apiFetch(`/countries/${countryCode}/lots/${lotId}`, { method: 'DELETE' });
+export const deleteLot = async (countryCode: string, lotId: string): Promise<void> => {
+  await apiRequest(lotPath(countryCode, lotId), { method: 'DELETE' });
+};
